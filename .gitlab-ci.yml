@@ -1,0 +1,53 @@
+stages:
+  - convert
+  - build
+  - deploy
+
+variables:
+  GO_VERSION: "1.21"
+  PYTHON_VERSION: "3.9"
+
+convert_to_terraform:
+  stage: convert
+  image: golang:${GO_VERSION}
+  before_script:
+    - apt-get update && apt-get install -y python3 python3-pip
+    - go install github.com/DontShaveTheYak/cf2tf@latest
+    - export PATH=$PATH:$(go env GOPATH)/bin
+  script:
+    - python3 scripts/convert_cfn_to_tf.py
+  artifacts:
+    paths:
+      - terraform/
+    expire_in: 1 week
+  only:
+    changes:
+      - cloudformation/**
+      - scripts/**
+
+build_docs:
+  stage: build
+  image: python:${PYTHON_VERSION}
+  dependencies:
+    - convert_to_terraform
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - mkdocs build --strict
+  artifacts:
+    paths:
+      - site/
+    expire_in: 1 week
+
+pages:
+  stage: deploy
+  image: alpine:latest
+  dependencies:
+    - build_docs
+  script:
+    - mv site public
+  artifacts:
+    paths:
+      - public
+  only:
+    - main
